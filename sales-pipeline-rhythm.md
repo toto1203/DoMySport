@@ -1,0 +1,201 @@
+# Rituel commercial GreenLoc — pipeline & revue
+
+Document de reprise. Il doit permettre à une session neuve de refaire le travail sans
+repartir de zéro : où sont les données, ce qu'elles signifient, ce qui a déjà été tranché.
+
+Portail HubSpot **25012225**. Artefact de revue :
+<https://claude.ai/code/artifact/1df63f9a-5954-434f-98b1-3ae61376965c>
+
+---
+
+## 1. Ce que la revue produit
+
+Une page unique, en français, qui sert deux usages :
+
+- **Partie 1 — Actions à prendre.** Les emails du jour (brouillons à relire et envoyer) et
+  les chantiers de fond de la semaine, par lots de 10.
+- **Partie 2 — Revue des transactions.** Six sections dépliables : vue d'ensemble, deals
+  inactifs, devis en cours, devis en double, nouveaux clients & cold call, tâches HubSpot.
+
+Julie porte l'opérationnel. Thomas est en congés jusqu'au **25 septembre 2026** : toutes
+les tâches lui sont retirées jusqu'à son retour.
+
+---
+
+## 2. Schéma HubSpot — les propriétés qui comptent
+
+Ces noms internes ont été vérifiés sur le portail ; ne pas les deviner à nouveau.
+
+| Propriété | Objet | Sens |
+|---|---|---|
+| `entity` | COMPANY | Nombre de locations par an. **C'est le critère ICP** : > 100 = compte à travailler. Affiché « #loc » dans HubSpot. |
+| `embarque` | COMPANY | « Email connecté » — `true` / `false`. Sans lui, la réponse automatique aux candidats locataires ne part pas. |
+| `mise_en_place` | COMPANY | Étape d'onboarding. Valeurs : `Nouveau`, `Bouton`, `RDV programmé`, `Candidatures`, `Essai à lancer`, `Terminé`, `Urgence`. |
+| `lots_en_gestion` | COMPANY | Lots gérés. |
+| `amount_in_home_currency` | DEAL | **Toujours utiliser celle-ci pour agréger**, jamais `amount` (devises mélangées). Les montants sont du **MRR mensuel**. |
+
+**Piège de vocabulaire :** `mise_en_place = "RDV programmé"` signifie en réalité
+**« Connexion mail »** dans le parcours d'onboarding. C'est l'étape bloquante n°1.
+
+**Pipelines :** `default` = « Pipeline des ventes » (le seul qui compte),
+`95682257` = « Partenaires » (**exclu de toutes les sections**).
+
+**Étapes du pipeline `default`** (id → libellé) :
+
+| id | libellé |
+|---|---|
+| `23003113` | 1 – Prospection |
+| `presentationscheduled` | 2 – Qualifié pour acheter |
+| `qualifiedtobuy` | 3 – Présentation |
+| `23003114` | 4 – Négo / espace créé |
+| `212669159` | 5 – Essai |
+| `124122812` | 7 – Devis envoyé |
+
+Les libellés ne correspondent pas aux noms techniques standard HubSpot — `qualifiedtobuy`
+affiche « Présentation ». Ne pas se fier au nom de l'identifiant.
+
+---
+
+## 3. Règles métier
+
+- **Un devis n'est comptabilisé que si son deal n'est pas gagné.** Avant de considérer un
+  devis « signé », vérifier que l'opportunité rattachée est bien en `closedwon`.
+- **Un deal = un devis.** S'il y en a plusieurs, s'arrêter et demander — ne jamais
+  supprimer automatiquement, les devis sont en lecture seule.
+- **Les devis expirés ne sont pas suivis.** Seuls les devis en cours sur des prospects.
+- **Les tâches HubSpot ne comptent que pour les opportunités de business.** Une entreprise
+  avec un `mise_en_place` renseigné est un client premium payant, pas une opportunité.
+- **Ne rien modifier dans HubSpot.** La revue est en lecture seule côté CRM.
+- **Les emails sont des brouillons.** Julie ou Thomas relit et envoie. Aucun envoi
+  automatique. Les brouillons ne sont pas signés, pour que l'un ou l'autre puisse envoyer.
+
+---
+
+## 4. Procédure de rafraîchissement
+
+À refaire avant chaque nouvelle version. Compter trois appels.
+
+### a) Les blocages d'onboarding — le cœur de la revue
+
+```
+get_crm_objects COMPANY
+  ids: [441942688972, 440656932082, 440756198591,
+        419708470460, 436793879783, 61150794955]
+  properties: name, embarque, mise_en_place, entity, notes_last_updated
+```
+
+(Mirano, Bardon, Keytoko, A&P Thonon, L'AV'Immo, Century 21 Metz.)
+
+Comparer avec le relevé précédent : tout `embarque` passé à `true` ou tout
+`mise_en_place` arrivé à `Terminé` est un **blocage levé** — c'est ce qui alimente le
+bandeau « Depuis le … » de l'artefact.
+
+**Vérifier ensuite si des emails de la liste sont devenus caducs.** Le 2 septembre,
+l'action « Keytoko — connecter l'email » était encore proposée alors que HubSpot indiquait
+la connexion faite depuis le 30 août. Sans ce contrôle, on relance un client sur un
+problème résolu.
+
+### b) Les transactions ouvertes
+
+```
+search_crm_objects DEAL
+  filters: pipeline = default, hs_is_closed = false
+  properties: dealname, dealstage, amount_in_home_currency, closedate, notes_last_updated
+  limit: 120
+```
+
+Donne le total de deals, le MRR, les clôtures dépassées (`closedate` < aujourd'hui) et
+l'ancienneté (`notes_last_updated`).
+
+### c) La répartition par étape
+
+```
+query_crm_data
+  SELECT dealstage, COUNT(*), SUM(amount_in_home_currency)
+  FROM DEAL WHERE pipeline = 'default' AND hs_is_closed = 'false'
+  GROUP BY dealstage
+```
+
+Renvoie les libellés lisibles. **Sert de contrôle croisé** : la somme des étapes doit
+égaler le MRR calculé en (b). C'est ce recoupement qui a fait apparaître la disparition
+des 6 000 €/mois d'AJP.
+
+### Limites à connaître
+
+- **15 requêtes inter-objets par jour** pour tout le portail. Les requêtes mono-objet ne
+  sont pas comptées — les privilégier.
+- `query_crm_data` exige le scope `reporting-base-read`. S'il manque, l'autorisation doit
+  être donnée manuellement dans les connecteurs claude.ai ; impossible depuis une session.
+- La vue enregistrée `23550513` (« nouveaux users ») est un filtre d'interface, **pas une
+  liste interrogeable par l'API**. Reconstituer la liste depuis les deals `closedwon`.
+
+---
+
+## 5. Mécanique de l'artefact
+
+- **État persistant.** La page se republie elle-même (capacité `artifact`). Les tableaux
+  d'état sont réécrits entre des repères `/*<TASKS>*/ … /*</TASKS>*/` et
+  `/*<EMAILS>*/ … /*</EMAILS>*/`, localisés par `indexOf`. **Ne jamais revenir à une
+  expression régulière sur la forme du tableau** : elle cesse de correspondre dès la
+  première sauvegarde depuis la page, et les coches suivantes sont perdues en silence.
+- **Lots.** Les tâches portent `batch: 1|2|3`. Le lot actif est *déduit* — le plus petit
+  lot ayant encore une tâche ouverte. Aucun compteur n'est stocké, donc rien ne peut se
+  désaccorder.
+- **Historique.** Les éléments terminés sont groupés par semaine sur le mois en cours, par
+  mois sur les deux mois précédents, puis en « Archives ».
+- **Rôles.** Sélection à l'ouverture : Julie, Jérôme, Thomas. Thomas demande un code, qui
+  révèle « Créer le brouillon » et « Envoyer ». **Ce code est en clair dans la source :
+  c'est un garde-fou contre l'erreur, pas une sécurité.**
+- **Republier** : toujours relire la version en ligne avant, un co-éditeur a pu sauvegarder
+  entre-temps, et fusionner ses changements plutôt que les écraser.
+
+---
+
+## 6. Email
+
+- **Cci obligatoire : `25012225@bcc.eu1.hubspot.com`.** C'est ce qui fait remonter l'envoi
+  sur la fiche du contact — et, à terme, ce qui permettra de distinguer un « Traité »
+  déclaré par Julie d'un envoi réellement constaté dans HubSpot.
+- **Le pré-remplissage de Gmail par URL ne fonctionne pas depuis l'artefact.** Les deux
+  formats (`tf=cm` avec `/u/0/`, puis `view=cm`) échouent de la même façon : Gmail s'ouvre
+  sur la boîte de réception, sans brouillon. Le clic ne va pas directement sur Gmail, il
+  passe par le conteneur claude.ai. Contournement retenu : bouton **« Copier le lien
+  Gmail »**, à coller dans la barre d'adresse.
+- **`create_draft` fonctionne** (connecteur Gmail). Réponse observée :
+  `{id, messageId, threadId}`. Le brouillon arrive dans la boîte de la personne qui
+  déclenche l'appel.
+- **Blocage connu :** un artefact partagé publiquement **ne peut pas déclarer de
+  connecteur**. Message exact : *« artifacts that use connectors can't be shared publicly.
+  Turn off public sharing, then publish again. »* Tant que le partage public est actif, le
+  bouton « Créer le brouillon » reste inerte. Décision en attente.
+
+---
+
+## 7. État au 2 septembre 2026
+
+- **35 deals ouverts**, **3 799,36 €/mois** de MRR (≈ 45 600 €/an).
+- **25 sur 35 ont une date de clôture dépassée** (71%), pour 2 553,71 €/mois.
+- **Anomalie ouverte :** le montant de **6 000 €/mois** du deal *Pilot 3 agences – AJP
+  Groupe* a été effacé le 29 août. À lui seul il expliquait l'écart entre les 9 799 €/mois
+  affichés jusque-là et les 3 799 € réels. À vérifier : volontaire ou fausse manipulation ?
+- **Onboarding :** Keytoko débloqué le 30 août (email connecté, *Terminé*), Century 21
+  connecté. Restent bloqués **Mirano** et **Bardon** à « Connexion mail ». **A&P Immobilier
+  reste en anomalie** — `mise_en_place = Terminé` mais `embarque = false` : l'agence se
+  croit opérationnelle alors que la réponse automatique ne part probablement pas. Même
+  anomalie chez Key Immo Guadeloupe.
+- **Tâches HubSpot :** 55 ouvertes, dont **33 sur de vrais prospects**, 30 en retard,
+  18 depuis plus de six mois. Les 22 autres concernent des clients en onboarding.
+- **Cold call :** Bras Immobilier (1 000 loc/an) et Figuiere Immobilier (412) — aucun
+  contact enregistré.
+
+---
+
+## 8. Cadence
+
+| Quand | Quoi |
+|---|---|
+| Lundi 8h | Revue de pipeline hebdomadaire — rafraîchissement complet (§4), régénération d'un lot |
+| Mardi–vendredi 8h | Scan quotidien — briefing court et actionnable |
+
+Livraison du scan quotidien : message direct Slack à Thomas (utilisateur `U02K39YTGMD`),
+format court, à puces, en français. Ne rien modifier dans HubSpot.
