@@ -120,6 +120,24 @@ Renvoie les libellés lisibles. **Sert de contrôle croisé** : la somme des ét
 égaler le MRR calculé en (b). C'est ce recoupement qui a fait apparaître la disparition
 des 6 000 €/mois d'AJP.
 
+### d) Les envois réellement partis
+
+```
+search_crm_objects EMAIL
+  filters: hs_timestamp >= <date du relevé précédent>
+  properties: hs_email_subject, hs_timestamp, hs_email_to_email, hs_email_direction
+```
+
+L'objet `EMAIL` est interrogeable. `hs_email_direction` vaut `EMAIL` pour un envoi sortant
+et `INCOMING_EMAIL` pour une réponse reçue.
+
+C'est ce qui permet de distinguer un **« Traité »** — déclaré par Julie dans l'artefact —
+d'un **envoi constaté**, en croisant `hs_email_to_email` avec les adresses de la liste
+d'actions. Un email marqué traité mais absent d'ici n'est pas parti. Une réponse
+(`INCOMING_EMAIL`) sur un compte relancé est le vrai signal d'effet.
+
+Ce croisement dépend du Cci HubSpot (§6) : sans lui, un envoi depuis Gmail n'apparaît pas.
+
 ### Limites à connaître
 
 - **15 requêtes inter-objets par jour** pour tout le portail. Les requêtes mono-objet ne
