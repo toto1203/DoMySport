@@ -90,6 +90,13 @@ Comparer avec le relevé précédent : tout `embarque` passé à `true` ou tout
 `mise_en_place` arrivé à `Terminé` est un **blocage levé** — c'est ce qui alimente le
 bandeau « Depuis le … » de l'artefact.
 
+**Délai de vérification : deux jours.** HubSpot ne reflète pas une action dans la seconde —
+une connexion mail, un changement d'étape, un email loggé mettent un jour ou deux à
+remonter. Ne jamais confronter au CRM une tâche cochée depuis moins de **deux jours** :
+on lirait un désaccord là où il n'y a qu'un décalage. C'est ce qui s'est produit sur
+Keytoko le 2 septembre. Dans l'artefact, une tâche trop récente porte la mention
+« à confirmer dans X j » plutôt que d'être présentée comme vérifiée.
+
 **Vérifier ensuite si des emails de la liste sont devenus caducs.** Le 2 septembre,
 l'action « Keytoko — connecter l'email » était encore proposée alors que HubSpot indiquait
 la connexion faite depuis le 30 août. Sans ce contrôle, on relance un client sur un
