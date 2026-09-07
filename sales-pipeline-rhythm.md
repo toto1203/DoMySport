@@ -156,7 +156,35 @@ Ce croisement dépend du Cci HubSpot (§6) : sans lui, un envoi depuis Gmail n'a
 
 ---
 
-## 5. Mécanique de l'artefact
+## 5. Deux artefacts, une seule source
+
+Depuis le 7 septembre 2026 la revue existe en deux exemplaires, issus du même fichier :
+
+| | Version équipe | Console Thomas |
+|---|---|---|
+| URL | `.../artifact/1df63f9a-5954-434f-98b1-3ae61376965c` | `.../artifact/42f39c05-a9ee-492f-8b92-d131c5f65800` |
+| Titre | Revue de pipeline GreenLoc | Hubspot pipeline routine >> Thomas |
+| Partage | public, pour Julie et Jérôme | privée |
+| Connecteur | aucun | Gmail (`create_draft`) |
+
+**Pourquoi deux :** un artefact partagé publiquement ne peut pas déclarer de connecteur. Le
+choix a donc été de garder l'accès par lien pour l'équipe et de sortir les actions
+d'écriture dans une copie privée.
+
+**Le code est identique.** Les boutons « Créer le brouillon » sont conditionnés à la
+présence réelle du connecteur (`use("mcp")` non nul), pas à une variante de fichier : sur
+la version équipe ils ne s'affichent tout simplement pas. Ne jamais entretenir deux
+sources divergentes — modifier le fichier, puis publier aux deux URL avec les capacités
+propres à chacune.
+
+**Les deux ne partagent aucun état.** Pas de base commune disponible sur ce compte, et un
+artefact ne peut republier que lui-même. Les coches de Julie ne remontent pas chez Thomas.
+Le seul point de synchronisation est HubSpot. En conséquence : **rafraîchir les deux** à
+chaque passage, sinon la console dérive.
+
+---
+
+## 6. Mécanique de l'artefact
 
 - **État persistant.** La page se republie elle-même (capacité `artifact`). Les tableaux
   d'état sont réécrits entre des repères `/*<TASKS>*/ … /*</TASKS>*/` et
@@ -176,7 +204,7 @@ Ce croisement dépend du Cci HubSpot (§6) : sans lui, un envoi depuis Gmail n'a
 
 ---
 
-## 6. Email
+## 7. Email
 
 - **Cci obligatoire : `25012225@bcc.eu1.hubspot.com`.** C'est ce qui fait remonter l'envoi
   sur la fiche du contact — et, à terme, ce qui permettra de distinguer un « Traité »
@@ -196,7 +224,7 @@ Ce croisement dépend du Cci HubSpot (§6) : sans lui, un envoi depuis Gmail n'a
 
 ---
 
-## 7. État au 2 septembre 2026
+## 8. État au 2 septembre 2026
 
 - **35 deals ouverts**, **3 799,36 €/mois** de MRR (≈ 45 600 €/an).
 - **25 sur 35 ont une date de clôture dépassée** (71%), pour 2 553,71 €/mois.
@@ -215,7 +243,7 @@ Ce croisement dépend du Cci HubSpot (§6) : sans lui, un envoi depuis Gmail n'a
 
 ---
 
-## 8. Cadence
+## 9. Cadence
 
 | Quand | Quoi |
 |---|---|
