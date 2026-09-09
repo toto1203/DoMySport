@@ -102,6 +102,24 @@ l'action « Keytoko — connecter l'email » était encore proposée alors que H
 la connexion faite depuis le 30 août. Sans ce contrôle, on relance un client sur un
 problème résolu.
 
+Deux motifs de caducité, à tester tous les deux :
+
+1. **Le blocage est levé** — `embarque` passé à `true`, `mise_en_place` arrivé à `Terminé`.
+2. **La tâche justificative est fermée.** Chaque email porte dans son `why` la tâche
+   HubSpot qui le motive. Si cette tâche n'est plus ouverte, l'email n'a plus d'objet.
+   Le 8 septembre, 8 des 14 emails proposés étaient dans ce cas : le backlog était passé
+   de 33 tâches en retard à 4, et personne ne l'avait vu. Contrôle en une requête :
+
+```
+search_crm_objects TASK
+  filters: hs_task_status IN (NOT_STARTED, WAITING, IN_PROGRESS)
+           hs_timestamp < aujourd'hui
+  properties: hs_task_subject, hs_timestamp, hs_task_status
+```
+
+Le `total` renvoyé suffit à détecter un mouvement de fond ; lire les lignes seulement s'il
+a bougé.
+
 ### b) Les transactions ouvertes
 
 ```
@@ -145,6 +163,23 @@ d'actions. Un email marqué traité mais absent d'ici n'est pas parti. Une répo
 
 Ce croisement dépend du Cci HubSpot (§6) : sans lui, un envoi depuis Gmail n'apparaît pas.
 
+### Budget — ce qui coûte vraiment
+
+Mesuré le 8 septembre. Le rafraîchissement HubSpot lui-même est **négligeable** : quatre
+requêtes. Le coût est ailleurs, et il est évitable.
+
+| Poste | Coût | Comment l'éviter |
+|---|---|---|
+| **Conflit de publication** | Relecture intégrale de l'artefact (200 Ko) au tour suivant | Ne publier qu'une fois par rafraîchissement. **Si rien n'a changé, ne pas publier du tout** — un rafraîchissement sans changement est un résultat valable. |
+| **Résultat surdimensionné** | La liste des 166 tickets ouverts dépasse la limite de tokens et doit être déversée dans un fichier | Filtrer par étape et par date, plafonner à 25 lignes par tableau, renvoyer le reste vers HubSpot par un lien « + N autres ». |
+| **Page volumineuse** | Chaque lecture et chaque conflit coûtent proportionnellement | **Plafond : 140 Ko.** Au-delà, couper des lignes de tableau — jamais des sections. |
+| **Deux artefacts** | Double chaque publication, chaque conflit, chaque fusion | Un seul fichier local, publié aux deux URL à la suite. |
+| **Lecture unitaire en boucle** | 50 appels là où un suffit | Une requête agrégée avec `properties` explicite. |
+
+Avant toute publication : `Artifact action:"read"` sur l'URL, puis fusion des blocs d'état.
+Publier sans avoir lu se solde par un refus — puis par la relecture complète de toute
+façon, en ayant payé deux fois.
+
 ### Limites à connaître
 
 - **15 requêtes inter-objets par jour** pour tout le portail. Les requêtes mono-objet ne
@@ -165,7 +200,11 @@ Depuis le 7 septembre 2026 la revue existe en deux exemplaires, issus du même f
 | URL | `.../artifact/1df63f9a-5954-434f-98b1-3ae61376965c` | `.../artifact/42f39c05-a9ee-492f-8b92-d131c5f65800` |
 | Titre | Revue de pipeline GreenLoc | Hubspot pipeline routine >> Thomas |
 | Partage | public, pour Julie et Jérôme | privée |
-| Connecteur | aucun | Gmail (`create_draft`) |
+| Connecteur | aucun | Gmail |
+| `capabilities` | `{"artifact": {}}` | `{"artifact": {}, "mcp": {"servers": [{"server": "Gmail", "tools": ["create_draft", "update_draft", "list_drafts", "get_draft"]}]}}` |
+
+Le manifeste `mcp` attend des objets `{"server", "tools"}`, pas des noms de serveurs :
+`{"servers": ["Gmail"]}` est rejeté.
 
 **Pourquoi deux :** un artefact partagé publiquement ne peut pas déclarer de connecteur. Le
 choix a donc été de garder l'accès par lien pour l'équipe et de sortir les actions
@@ -217,14 +256,38 @@ chaque passage, sinon la console dérive.
 - **`create_draft` fonctionne** (connecteur Gmail). Réponse observée :
   `{id, messageId, threadId}`. Le brouillon arrive dans la boîte de la personne qui
   déclenche l'appel.
-- **Blocage connu :** un artefact partagé publiquement **ne peut pas déclarer de
+- **Blocage connu, tranché :** un artefact partagé publiquement **ne peut pas déclarer de
   connecteur**. Message exact : *« artifacts that use connectors can't be shared publicly.
-  Turn off public sharing, then publish again. »* Tant que le partage public est actif, le
-  bouton « Créer le brouillon » reste inerte. Décision en attente.
+  Turn off public sharing, then publish again. »* La réponse est la scission du §5 — la
+  version équipe reste publique et sans connecteur, la console Thomas reste privée et porte
+  Gmail. Ce n'est plus une question ouverte.
 
 ---
 
-## 8. État au 2 septembre 2026
+## 8. État au 9 septembre 2026
+
+- **Le backlog de tâches est vidé.** De **33 tâches en retard le 2 septembre à 4 le 8**.
+  Restent : « contacter prosp suite à candidat » (8 mai), « Relance prospection suite
+  changement d'éditeur » (4 sept), « rappeler mercredi - choix gl » (Annonay Immobilier),
+  « appel pour confirmer l'intérêt » (Cabinet Charles Jean).
+- **Liste d'emails ramenée de 14 à 6.** Les 8 retirés étaient motivés par des tâches
+  désormais fermées. Restent les 4 blocages d'onboarding, plus Charles Jean et Annonay.
+- **Onboarding, vérifié le 9 septembre :** Keytoko débloqué (`embarque = true`,
+  *Terminé*, mis à jour le 7 septembre). **Mirano et Bardon restent bloqués** — tous deux
+  à `RDV programmé`, c'est-à-dire l'étape « Connexion mail », **sans `embarque`**. Aucun
+  mouvement. **A&P Immobilier Thonon toujours en anomalie** : `Terminé` avec
+  `embarque = false`. L'AV'Immo est encore à `Bouton`.
+- **Anomalie toujours ouverte :** les **6 000 €/mois** d'*AJP Groupe* n'ont pas été
+  rétablis.
+
+> **Erreur d'interprétation à ne pas refaire.** Une session a présenté le 8 septembre le
+> passage de Mirano et Bardon « de Connexion mail à RDV programmé » comme un progrès. Ces
+> deux libellés désignent **la même étape** (§2). Une agence à `RDV programmé` sans
+> `embarque = true` est bloquée, pas en cours d'avancement.
+
+---
+
+## 8 bis. État au 2 septembre 2026
 
 - **35 deals ouverts**, **3 799,36 €/mois** de MRR (≈ 45 600 €/an).
 - **25 sur 35 ont une date de clôture dépassée** (71%), pour 2 553,71 €/mois.
@@ -252,3 +315,20 @@ chaque passage, sinon la console dérive.
 
 Livraison du scan quotidien : message direct Slack à Thomas (utilisateur `U02K39YTGMD`),
 format court, à puces, en français. Ne rien modifier dans HubSpot.
+
+### La Routine
+
+`trig_011iE6YXugEXT5vY6kV9pZYN` — « Revue GreenLoc — rafraîchissement 8h (jours ouvrés) »,
+cron `0 6 * * 1-5`, session neuve à chaque tir.
+
+- **Jours ouvrés seulement.** Elle tournait 7 j/7 : deux exécutions par semaine sans lecteur.
+- **Le cron est en UTC.** `0 6` vaut 8h Paris en heure d'été et **7h Paris à partir de fin
+  octobre**. À décaler à `0 7` au changement d'heure.
+- **Elle n'a aucun connecteur attaché** (`mcp_connections: []`) : elle ne peut donc pas lire
+  HubSpot, quel que soit l'état du jeton. L'attachement se fait à la main depuis
+  claude.ai → Routines ; le paramètre `connectors` de `create_trigger` est désactivé pour
+  cette organisation, aucune session ne peut le faire à la place de Thomas.
+
+D'autres Routines tirent à la même heure et se recouvrent en partie (`GreenLoc commercial
+briefing`, `Daily standup Julie`, `Triage boîte mail`). Deux d'entre elles finissent en
+`ABANDONED` : elles consomment sans rien produire. À revoir.
