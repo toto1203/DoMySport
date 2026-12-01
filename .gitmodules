@@ -1,0 +1,3 @@
+[submodule "vendor/openwhispr"]
+	path = vendor/openwhispr
+	url = https://github.com/OpenWhispr/openwhispr
